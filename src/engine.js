@@ -25,8 +25,9 @@ function weighted(rng, table) { // [[value, weight], ...]
 }
 
 // ハズレ目：どのラインにも揃わない出目。reach=true なら 7-7 のリーチ目にする
-function missSymbols(rng, reach = false) {
-  if (reach) return ['seven', 'seven', pick(rng, ['pine', 'grape', 'shell', 'hibi'])];
+// near=true なら右リールを貝で止め、7 を中段の1コマ上（上段）に見せる「あと1コマ」目にする
+function missSymbols(rng, reach = false, near = false) {
+  if (reach) return ['seven', 'seven', near ? 'shell' : pick(rng, ['pine', 'grape', 'shell', 'hibi'])];
   for (;;) {
     const s = [pick(rng, FILLERS), pick(rng, [...FILLERS, 'cherry']), pick(rng, [...FILLERS, 'cherry'])];
     if (s[0] === s[1] && s[1] === s[2]) continue;
@@ -52,7 +53,7 @@ function startBonus(state, type) {
 export function spin(state, rate, rng) {
   const st = state.stats;
   st.spins++;
-  const result = { rate, symbols: null, pay: 0, role: 'none', lamp: null, hint: false, bonus: null, fanfare: null, chain: null };
+  const result = { rate, symbols: null, pay: 0, role: 'none', lamp: null, hint: false, tease: false, bonus: null, fanfare: null, chain: null };
 
   if (state.bonus) {
     // ---- ボーナス中 ----
@@ -103,6 +104,7 @@ export function spin(state, rate, rng) {
     if (timing === 'next') { state.pendingLamp = lamp; result.hint = rng() < 0.6; }
     else result.lamp = lamp;
     result.symbols = missSymbols(rng, rng() < 0.35);
+    result.tease = timing === 'stop3' && rng() < 0.5;      // 当たりのときも「チャンス!?」であおる
     return result;
   }
   const small = SPEC.smalls.find(s => s.role === role);
@@ -111,9 +113,12 @@ export function spin(state, rate, rng) {
   else if (role === 'grape') result.symbols = ['grape', 'grape', 'grape'];
   else if (role === 'cherry') { const m = missSymbols(rng); result.symbols = ['cherry', m[1] === 'cherry' ? 'shell' : m[1], m[2]]; }
   else {
-    result.symbols = missSymbols(rng, rng() < 0.03);   // たまにリーチ目（ガセ）
+    // ここから下は見た目だけのあおり演出（払い出しは変わらない）
+    const reach = rng() < 0.10;                        // 10回に1回はガセのリーチ
+    result.symbols = missSymbols(rng, reach, reach && rng() < 0.6); // その6割は「あと1コマ」
     if (result.symbols[0] === 'cherry') result.symbols[0] = 'shell';
-    result.hint = rng() < 1 / 150;                     // ガセの予兆
+    result.hint = rng() < 1 / 20;                      // ガセの予兆
+    result.tease = rng() < 1 / 30;                     // ガセの「チャンス!?」
   }
   return result;
 }

@@ -1,6 +1,23 @@
 // てぃだパラダイス：画面と演出（抽選はすべてサーバーが行う。ここは結果を見せるだけ）
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// 高速モード：通常の回転の待ち時間をまとめて縮める（フリーズやボーナス演出はそのまま）
+let turbo = false;
+const pace = () => turbo ? 0.12 : 0.3;
+const wait = ms => sleep(ms * pace());
+// オート回転：オンのあいだは止まるたびに自動で次を回す。エラーや退店で止まる
+// 回数がけ：回数を決めておくと、その回数を回したところでオートが止まる（0 = 止まるまでずっと）
+const AUTO_COUNTS = [0, 10, 30, 50, 100];
+let auto = false, autoCount = 0, autoLeft = 0;
+try { const c = Number(localStorage.getItem('tida-auto-count')); if (AUTO_COUNTS.includes(c)) autoCount = c; } catch {}
+function autoLabel() {
+  $('autoCount').querySelector('b').textContent = autoCount ? `${autoCount}回` : 'ずっと';
+  $('auto').querySelector('b').textContent = !auto ? 'OFF' : autoCount ? `のこり${autoLeft}` : 'ON';
+}
+function setAuto(on) {
+  auto = on; autoLeft = autoCount; const b = $('auto'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); autoLabel();
+  if (on && phase === 'idle') lever();
+}
 
 // ================= 音（ファイルを使わずに合成する） =================
 const Sound = (() => {
@@ -40,6 +57,10 @@ const Sound = (() => {
     },
     drumroll: sec => { for (let t = 0, gap = 0.12; t < sec; t += gap, gap = Math.max(0.035, gap * 0.93)) noise(0.04, { vol: 0.15, at: t }); },
     win: () => { [523, 659, 784, 1047, 1319, 1568, 2093].forEach((f, i) => tone(f, 0.6, { type: 'square', vol: 0.07, at: i * 0.07 })); noise(0.5, { vol: 0.2, at: 0.5 }); },
+    tease: () => { [1200, 1600, 2000].forEach((f, i) => tone(f, 0.12, { type: 'sine', vol: 0.12, at: i * 0.09 })); tone(300, 0.5, { type: 'sawtooth', vol: 0.05, to: 1200 }); },
+    heart: sec => { for (let t = 0; t < sec; t += 0.42) { tone(70, 0.12, { type: 'sine', vol: 0.35, at: t }); tone(60, 0.12, { type: 'sine', vol: 0.3, at: t + 0.16 }); } },
+    miss: () => { tone(600, 0.5, { type: 'triangle', vol: 0.15, to: 150 }); },
+    jackpot: () => { for (let i = 0; i < 24; i++) tone(2000 + (i % 4) * 300, 0.06, { type: 'square', vol: 0.05, at: i * 0.05 }); noise(0.8, { vol: 0.18, at: 0.1 }); },
     lose: () => { [523, 440, 349].forEach((f, i) => tone(f, 0.35, { type: 'triangle', vol: 0.15, at: i * 0.25 })); },
     bgm: type => {
       Sound.bgmStop(); if (!enabled()) return;
@@ -69,7 +90,7 @@ const ORDERS = [
   ['seven', 'shell', 'grape', 'hibi', 'pine', 'bar', 'cherry'],
 ];
 const STRIPS = ORDERS.map(o => [...o, ...o, ...o]);
-const N = 21, SPEED = 22; // コマ/秒
+const N = 21, SPEED = 40; // コマ/秒（高速モードでは倍）
 
 class Reel {
   constructor(i) {
@@ -91,22 +112,26 @@ class Reel {
       const k = Math.min(1, s.t / s.dur), ease = 1 - Math.pow(1 - k, 3);
       this.pos = s.from - (s.from - s.to) * ease;
       if (k >= 1) { this.pos = ((s.to % N) + N) % N; this.spinning = false; this.stopping = null; this.box.classList.remove('spinning'); retrigger(this.box, 'landed'); s.done(); }
-    } else this.pos -= SPEED * dt; // 図柄は上から下へ流れる
+    } else this.pos -= SPEED * (turbo ? 2 : 1) * dt; // 図柄は上から下へ流れる
     this.render();
   }
   // 中段に target が来るところまですべらせて止める
-  stop(target) {
+  // slow=true はリーチのじらし：同じ図柄をもう1周ぶん通り過ぎながら、ゆっくり止まる
+  stop(target, slow = false) {
     return new Promise(done => {
       let p = Math.floor(this.pos);
       while (this.strip[((p % N) + N) % N] !== target) p--;
+      if (slow) p -= 7;
       const dist = this.pos - p;
-      this.stopping = { from: this.pos, to: p, t: 0, dur: 0.09 + dist / SPEED * 0.9, done };
+      const dur = slow ? (turbo ? 1.1 : 1.9) : (0.09 + dist / SPEED * 0.9) * (turbo ? 0.3 : 0.5);
+      this.stopping = { from: this.pos, to: p, t: 0, dur, done };
     });
   }
 }
 const reels = [0, 1, 2].map(i => new Reel(i));
 let last = performance.now();
-(function loop(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; reels.forEach(r => r.tick(dt)); requestAnimationFrame(loop); })(last);
+// 描画が遅い端末でも実時間どおりに止まるよう、1コマで進める時間の上限は0.2秒
+(function loop(now) { const dt = Math.min(0.2, (now - last) / 1000); last = now; reels.forEach(r => r.tick(dt)); requestAnimationFrame(loop); })(last);
 addEventListener('resize', () => reels.forEach(r => r.render()));
 
 // ================= 画面 =================
@@ -123,7 +148,11 @@ function retrigger(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.
 function message(html) { const m = $('message'); if (m.innerHTML === html) return; m.innerHTML = html; retrigger(m, 'new'); }
 function setLamp(color) { $('lamp').className = 'lamp' + (color === 'rainbow' ? ' rainbow' : color ? ' on' : ''); }
 function shake(el) { retrigger(el, 'shake'); }
-function setPhase(p) { phase = p; document.body.dataset.phase = p === 'spinning' ? 'spin' : p; updateButtons(); }
+function setPhase(p) {
+  phase = p; document.body.dataset.phase = p === 'spinning' ? 'spin' : p; updateButtons();
+  if (p === 'idle' && auto && autoCount && autoLeft <= 0) { setAuto(false); message(`${autoCount}回まわしました`); }
+  if (p === 'idle' && auto) setTimeout(() => { if (auto && phase === 'idle' && !$('gamePanel').hidden) lever(); }, 300 * pace());
+}
 function petals(n = 30) {
   const box = $('petals');
   for (let i = 0; i < n; i++) {
@@ -134,6 +163,25 @@ function petals(n = 30) {
     s.style.animationDelay = Math.random() * 1.5 + 's';
     box.appendChild(s); setTimeout(() => s.remove(), 7000);
   }
+}
+// 画面全体を白く光らせる
+function screenFlash(color = '#fff') { const f = document.createElement('div'); f.className = 'screen-flash'; f.style.background = color; $('fx').appendChild(f); setTimeout(() => f.remove(), 700); }
+// 画面の上からメダルを降らせる
+function coinRain(n = 60) {
+  const fx = $('fx');
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('i'); c.className = 'coin rain'; fx.appendChild(c);
+    const x = Math.random() * innerWidth, d = 1200 + Math.random() * 1400;
+    c.animate([{ transform: `translate(${x}px, -40px) rotateY(0)` }, { transform: `translate(${x + (Math.random() - .5) * 160}px, ${innerHeight + 40}px) rotateY(${720 + Math.random() * 720}deg)` }],
+      { duration: d, delay: Math.random() * 900, easing: 'cubic-bezier(.4,0,.8,.6)', fill: 'forwards' }).finished.then(() => c.remove());
+  }
+}
+// 好きな場所に文字を浮かばせる
+function floatText(text, el, cls = '') {
+  const r = el.getBoundingClientRect(), t = document.createElement('div');
+  t.className = 'float-pay ' + cls; t.textContent = text;
+  t.style.left = r.left + r.width / 2 + 'px'; t.style.top = r.top + r.height / 2 + 'px';
+  $('fx').appendChild(t); setTimeout(() => t.remove(), 1600);
 }
 async function overlay(html, ms) { $('overlayInner').innerHTML = html; $('overlay').hidden = false; await sleep(ms); }
 function closeOverlay() { $('overlay').hidden = true; }
@@ -173,9 +221,10 @@ function flyCoins(n) {
   const from = $('reelsFrame').getBoundingClientRect(), to = $('coinSlot').getBoundingClientRect();
   const fx = $('fx');
   const tag = document.createElement('div');
-  tag.className = 'float-pay'; tag.textContent = `+${n}`;
-  tag.style.left = from.left + from.width / 2 - 20 + 'px'; tag.style.top = from.top + from.height / 2 - 20 + 'px';
-  fx.appendChild(tag); setTimeout(() => tag.remove(), 1000);
+  const g = n * (current?.rate || 1);
+  tag.className = 'float-pay' + (g >= 200 ? ' huge' : ''); tag.textContent = `+${fmt(g)}G`;
+  tag.style.left = from.left + from.width / 2 + 'px'; tag.style.top = from.top + from.height / 2 + 'px';
+  fx.appendChild(tag); setTimeout(() => tag.remove(), 1600);
   for (let i = 0; i < Math.min(n, 14); i++) {
     const c = document.createElement('i'); c.className = 'coin'; fx.appendChild(c);
     const sx = from.left + from.width * (0.25 + Math.random() * 0.5), sy = from.top + from.height * 0.5;
@@ -191,7 +240,7 @@ function flyCoins(n) {
 }
 async function countPay(n) {
   const el = $('payView');
-  for (let i = 1; i <= n; i++) { el.textContent = i; retrigger(el, 'bump'); await sleep(Math.max(18, 140 / n)); }
+  for (let i = 1; i <= n; i++) { el.textContent = i; retrigger(el, 'bump'); await sleep(Math.max(4, 140 / n) * pace()); }
 }
 
 // ---- 1枚の値段 ----
@@ -252,12 +301,15 @@ function showStats() {
   $('history').innerHTML = s.history.map(h =>
     `<li><span class="t-${h.type}">${h.type.toUpperCase()}</span><span>${h.since}G${h.chain > 1 ? ` ${h.chain}連` : ''}</span><span>${h.got}枚</span></li>`).join('');
   const net = s.payG - s.betG;
-  $('sessionNet').innerHTML = `この台で <span class="${net >= 0 ? 'plus' : 'minus'}">${net >= 0 ? '+' : ''}${fmt(net)}G</span>`;
+  // 負けているときは何も出さない（マイナスは見せない）
+  $('sessionNet').innerHTML = net >= 0 ? `この台で <span class="plus">+${fmt(net)}G</span>` : '';
   showBonusBar(); showRate();
 }
 async function loadBalance() {
   try {
     const u = await api('/api/balance');
+    const before = Number($('balance').dataset.value);
+    if (before && u.balance > before) floatText(`+${fmt(u.balance - before)}G`, $('balance'), 'gain');
     rollNumber($('balance'), u.balance, { suffix: 'G', ms: 700 });
     $('debt').textContent = u.debt ? `借金 ${fmt(u.debt)}G` : '';
   } catch (err) { $('balance').textContent = '---'; message(err.message); if (err.status === 401) showLogin(); }
@@ -272,12 +324,13 @@ async function lever() {
   if (phase !== 'idle') return;
   Sound.unlock();
   setPhase('requesting');
+  if (auto && autoCount) { autoLeft--; autoLabel(); }
   Sound.lever();
   $('reelsFrame').classList.remove('win');
   $('payView').textContent = 0;
   let res;
   try { res = await api('/api/spin', { method: 'POST', body: JSON.stringify({ rate: rate() }) }); }
-  catch (err) { message(err.message); setPhase('idle'); if (err.status === 401) showLogin(); return; }
+  catch (err) { if (auto) setAuto(false); message(err.message); setPhase('idle'); if (err.status === 401) showLogin(); return; }
   current = res; stopped = [false, false, false];
   $('betView').textContent = res.bet;
   message(res.bonus ? `${res.bonus.type.toUpperCase()} ${res.bonus.game}/${res.bonus.total}G` : '・・・');
@@ -294,26 +347,35 @@ async function lever() {
     shake($('lamp'));
     if (!res.fanfare) message(res.lamp.next ? '次ゲーム告知！' : 'ボーナス確定！');
   }
-  if (res.hint) { Sound.hint(); retrigger($('reelsFrame'), 'flash'); setTimeout(() => $('reelsFrame').classList.remove('flash'), 700); }
+  if (res.hint) { Sound.hint(); screenFlash('#ffe9a8'); retrigger($('reelsFrame'), 'flash'); setTimeout(() => $('reelsFrame').classList.remove('flash'), 700); }
+  if (res.tease && !res.lamp) { Sound.tease(); retrigger($('lamp'), 'tease'); message('<span class="msg-hot">チャンス!?</span>'); }
 
   reels.forEach(r => r.start());
   setPhase('spinning');
   // リールは自動で左から順に止まる。7-7 のリーチのときは最後のリールをじらす
-  await sleep(800);
+  await wait(800);
   for (let i = 0; i < 3; i++) {
     const reach = i === 2 && current.symbols[0] === 'seven' && current.symbols[1] === 'seven';
-    if (reach) { $('reelsFrame').classList.add('reach'); message('リーチ!!'); await sleep(900); }
-    await stopReel(i);
-    $('reelsFrame').classList.remove('reach');
-    if (i < 2) await sleep(220);
+    if (reach) {
+      document.body.classList.add('reaching'); $('reelsFrame').classList.add('reach');
+      message('<span class="msg-hot">リーチ!!</span>'); Sound.heart(turbo ? 1.4 : 2.4); retrigger(document.body, 'quake');
+      await wait(900);
+    }
+    await stopReel(i, reach);
+    $('reelsFrame').classList.remove('reach'); document.body.classList.remove('reaching');
+    if (reach && current.symbols[2] !== 'seven' && !current.fanfare && !current.lamp) {
+      Sound.miss(); shake($('reelsFrame'));
+      message(current.symbols[2] === 'shell' ? '<span class="msg-hot">おしいっ!! あと1コマ!!</span>' : 'ざんねん…つぎこそ!!');
+    }
+    if (i < 2) await wait(220);
   }
 }
 
-function stopReel(i) {
+function stopReel(i, slow = false) {
   if (phase !== 'spinning' || stopped[i]) return stopQueue;
   stopped[i] = true;
   stopQueue = stopQueue.then(async () => {
-    await reels[i].stop(current.symbols[i]);
+    await reels[i].stop(current.symbols[i], slow);
     Sound.stop(i);
     const shown = current.symbols.filter((_, k) => stopped[k] && !reels[k].spinning);
     if (shown.length === 2 && shown.every(s => s === 'seven')) Sound.reach();
@@ -327,14 +389,16 @@ async function finish() {
   const res = current;
   // 後告知（第3停止）
   if (res.lamp?.timing === 'stop3') {
-    await sleep(250);
+    await wait(250);
     setLamp(res.lamp.color); res.lamp.color === 'rainbow' ? Sound.rainbow() : Sound.lamp(); shake($('lamp'));
-    message('ボーナス確定！'); petals(12);
+    message('<span class="msg-hot">ボーナス確定!!</span>'); petals(30); screenFlash(); retrigger(document.body, 'quake');
   }
   // ボーナス開始のファンファーレ
   if (res.fanfare) {
-    setLamp(null); setMode(res.fanfare); Sound.fanfare(res.fanfare); petals(40); retrigger(document.body, 'quake');
-    await overlay(`<div class="ov-fanfare ${res.fanfare}">${res.fanfare === 'big' ? 'BIG<br>BONUS!!' : 'REGULAR<br>BONUS!'}</div>`, 1600);
+    setLamp(null); setMode(res.fanfare); Sound.fanfare(res.fanfare); Sound.jackpot(); petals(80); screenFlash(); coinRain(res.fanfare === 'big' ? 90 : 50); retrigger(document.body, 'quake');
+    const cfg = res.fanfare === 'big' ? { g: info?.bigGames ?? 21 } : { g: info?.regGames ?? 8 };
+    const maxG = cfg.g * 13 * res.rate; // ボーナス中は1ゲーム13枚
+    await overlay(`<div class="ov-burst"></div><div class="ov-fanfare ${res.fanfare}">${res.fanfare === 'big' ? 'BIG<br>BONUS!!' : 'REGULAR<br>BONUS!'}</div><div class="ov-get">${fmt(maxG)}G GET チャンス!!</div>`, 2400);
     closeOverlay(); Sound.bgm(res.fanfare);
   }
   if (res.payout > 0) {
@@ -365,12 +429,12 @@ async function chainChallenge(res) {
     Sound.drumroll(0.9); await sleep(900);
   }
   if (continued) {
-    Sound.win(); petals(60); setLamp(level === 4 ? 'rainbow' : 'sun'); retrigger(document.body, 'quake');
-    await overlay(`<div class="ov-result win">継続!!</div><div class="ov-sub">${count + 1}連チャン目 ・ 次は ${next.toUpperCase()}</div>`, 2200);
+    Sound.win(); Sound.jackpot(); petals(100); coinRain(120); screenFlash(); setLamp(level === 4 ? 'rainbow' : 'sun'); retrigger(document.body, 'quake');
+    await overlay(`<div class="ov-burst"></div><div class="ov-result win">継続!!</div><div class="ov-chain">${count + 1}<small>連チャン!!</small></div><div class="ov-sub">ここまで +${fmt(gotG)}G ・ 次は ${next.toUpperCase()}</div>`, 2600);
     message('継続！回してボーナス開始');
   } else {
-    Sound.lose(); setMode(null);
-    await overlay(`<div class="ov-result lose">おわり</div><div class="ov-sub">${count}連チャン ・ ${res.bonus.got}枚（${fmt(gotG)}G）</div>`, 2000);
+    Sound.lose(); setMode(null); Sound.coin(15); coinRain(40);
+    await overlay(`<div class="ov-sub">${count}連チャン おつかれさま!</div><div class="ov-total-label">TOTAL</div><div class="ov-total">+${fmt(gotG)}G</div><div class="ov-sub">${res.bonus.got}枚 GET!! また当てよう!!</div>`, 2600);
     message(`おつかれさま！ ${count}連チャンでした`);
   }
   closeOverlay();
@@ -378,7 +442,7 @@ async function chainChallenge(res) {
 
 // ================= ログイン =================
 function showGame(user) { $('loginPanel').hidden = true; $('gamePanel').hidden = false; $('welcome').textContent = `${user.name} さん`; buildBulbs(); reels.forEach(r => r.render()); }
-function showLogin() { Sound.bgmStop(); setMode(null); $('gamePanel').hidden = true; $('loginPanel').hidden = false; }
+function showLogin() { if (auto) setAuto(false); Sound.bgmStop(); setMode(null); $('gamePanel').hidden = true; $('loginPanel').hidden = false; }
 function restore(s) {
   state = s; lastCounts = null; showStats();
   if (s.lampOn) { setLamp('sun'); message('ボーナス確定中！回してボーナス開始'); }
@@ -401,11 +465,21 @@ $('logout').onclick = async () => {
 
 // ================= 操作 =================
 $('lever').onclick = lever;
+$('auto').onclick = () => { Sound.unlock(); setAuto(!auto); };
+// 回数ボタン：押すたびに ∞ → 10 → 30 → 50 → 100 回と切り替わる（オート中に変えると、その回数から数え直す）
+$('autoCount').onclick = () => {
+  autoCount = AUTO_COUNTS[(AUTO_COUNTS.indexOf(autoCount) + 1) % AUTO_COUNTS.length];
+  try { localStorage.setItem('tida-auto-count', autoCount); } catch {}
+  autoLeft = autoCount; autoLabel();
+};
+autoLabel();
 $('rateUp').onclick = () => setRate(currentRate + 1);
 $('rateDown').onclick = () => setRate(currentRate - 1);
 document.querySelectorAll('.chip').forEach(b => b.onclick = () => setRate(Number(b.dataset.rate)));
 $('sound').onchange = () => { try { localStorage.setItem('tida-sound', $('sound').checked ? '1' : '0'); } catch {} if (!$('sound').checked) Sound.bgmStop(); else if (state?.bonus?.game > 0) Sound.bgm(state.bonus.type); };
 try { $('sound').checked = localStorage.getItem('tida-sound') !== '0'; } catch {}
+$('turbo').onchange = () => { turbo = $('turbo').checked; try { localStorage.setItem('tida-turbo', turbo ? '1' : '0'); } catch {} };
+try { turbo = $('turbo').checked = localStorage.getItem('tida-turbo') === '1'; } catch {}
 addEventListener('keydown', e => {
   if ($('gamePanel').hidden || e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') return;
   if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); lever(); }
