@@ -55,6 +55,7 @@ const Sound = (() => {
       const big = [523, 659, 784, 1047, 784, 1047, 1319, 1568], reg = [659, 784, 988, 1319];
       (type === 'big' ? big : reg).forEach((f, i) => { tone(f, 0.22, { type: 'square', vol: 0.09, at: i * 0.13 }); tone(f / 2, 0.22, { type: 'triangle', vol: 0.12, at: i * 0.13 }); });
     },
+    firework: () => { tone(300, 0.35, { type: 'sine', vol: 0.06, to: 1400 }); noise(0.35, { vol: 0.22, at: 0.3 }); [2637, 3136].forEach((f, i) => tone(f, 0.25, { type: 'sine', vol: 0.05, at: 0.32 + i * 0.05 })); },
     drumroll: sec => { for (let t = 0, gap = 0.12; t < sec; t += gap, gap = Math.max(0.035, gap * 0.93)) noise(0.04, { vol: 0.15, at: t }); },
     win: () => { [523, 659, 784, 1047, 1319, 1568, 2093].forEach((f, i) => tone(f, 0.6, { type: 'square', vol: 0.07, at: i * 0.07 })); noise(0.5, { vol: 0.2, at: 0.5 }); },
     tease: () => { [1200, 1600, 2000].forEach((f, i) => tone(f, 0.12, { type: 'sine', vol: 0.12, at: i * 0.09 })); tone(300, 0.5, { type: 'sawtooth', vol: 0.05, to: 1200 }); },
@@ -176,6 +177,24 @@ function coinRain(n = 60) {
       { duration: d, delay: Math.random() * 900, easing: 'cubic-bezier(.4,0,.8,.6)', fill: 'forwards' }).finished.then(() => c.remove());
   }
 }
+// 花火を打ち上げる（暗い幕の上で光るよう、指定した場所に出す）
+function fireworks(times = 6, spanMs = 2400, box = $('overlay')) {
+  const colors = ['#ffd84a', '#ff4d6d', '#4dd8ff', '#7dff6a', '#ff9df2', '#ffffff'];
+  for (let k = 0; k < times; k++) setTimeout(() => {
+    if (box.hidden) return;
+    const cx = innerWidth * (0.15 + Math.random() * 0.7), cy = innerHeight * (0.12 + Math.random() * 0.45);
+    const col = colors[Math.floor(Math.random() * colors.length)], n = 22, r = 90 + Math.random() * 90;
+    Sound.firework();
+    for (let i = 0; i < n; i++) {
+      const p = document.createElement('i'); p.className = 'spark'; p.style.background = col; p.style.boxShadow = `0 0 8px ${col}`; box.appendChild(p);
+      const a = (i / n) * Math.PI * 2, x = Math.cos(a) * r, y = Math.sin(a) * r;
+      p.animate([{ transform: `translate(${cx}px, ${cy}px) scale(1)`, opacity: 1 }, { transform: `translate(${cx + x}px, ${cy + y + 40}px) scale(.3)`, opacity: 0 }],
+        { duration: 1100, easing: 'cubic-bezier(.1,.8,.3,1)', fill: 'forwards' }).finished.then(() => p.remove());
+    }
+  }, k * spanMs / times);
+}
+// 文字を1文字ずつ跳ねさせる
+const bounceText = t => [...t].map((c, i) => `<span style="animation-delay:${i * 0.06}s">${c}</span>`).join('');
 // 好きな場所に文字を浮かばせる
 function floatText(text, el, cls = '') {
   const r = el.getBoundingClientRect(), t = document.createElement('div');
@@ -396,9 +415,13 @@ async function finish() {
   // ボーナス開始のファンファーレ
   if (res.fanfare) {
     setLamp(null); setMode(res.fanfare); Sound.fanfare(res.fanfare); Sound.jackpot(); petals(80); screenFlash(); coinRain(res.fanfare === 'big' ? 90 : 50); retrigger(document.body, 'quake');
-    const cfg = res.fanfare === 'big' ? { g: info?.bigGames ?? 21 } : { g: info?.regGames ?? 8 };
-    const maxG = cfg.g * 13 * res.rate; // ボーナス中は1ゲーム13枚
-    await overlay(`<div class="ov-burst"></div><div class="ov-fanfare ${res.fanfare}">${res.fanfare === 'big' ? 'BIG<br>BONUS!!' : 'REGULAR<br>BONUS!'}</div><div class="ov-get">${fmt(maxG)}G GET チャンス!!</div>`, 2400);
+    // 1段目：画面いっぱいに「確定!!」（いくら出るかは見せず、夢をふくらませる）
+    await overlay(`<div class="ov-burst rainbow"></div><div class="ov-kakutei">${bounceText('確定!!')}</div>`, 700);
+    // 2段目：ファンファーレ＋花火＋金のメッセージ
+    screenFlash('#ffd84a'); fireworks(res.fanfare === 'big' ? 8 : 5, 2600); coinRain(res.fanfare === 'big' ? 70 : 40);
+    const dream = res.fanfare === 'big' ? ['夢は 無限大!!', 'めざせ 大連チャン!!'] : ['ここから 連チャンへ!!', '夢は まだまだ!!'];
+    await overlay(`<div class="ov-burst"></div><div class="ov-fanfare ${res.fanfare}">${res.fanfare === 'big' ? 'BIG<br>BONUS!!' : 'REGULAR<br>BONUS!'}</div>`
+      + `<div class="ov-dream">${bounceText(dream[0])}</div><div class="ov-dream sub">${bounceText(dream[1])}</div>`, 2600);
     closeOverlay(); Sound.bgm(res.fanfare);
   }
   if (res.payout > 0) {
@@ -429,8 +452,8 @@ async function chainChallenge(res) {
     Sound.drumroll(0.9); await sleep(900);
   }
   if (continued) {
-    Sound.win(); Sound.jackpot(); petals(100); coinRain(120); screenFlash(); setLamp(level === 4 ? 'rainbow' : 'sun'); retrigger(document.body, 'quake');
-    await overlay(`<div class="ov-burst"></div><div class="ov-result win">継続!!</div><div class="ov-chain">${count + 1}<small>連チャン!!</small></div><div class="ov-sub">ここまで +${fmt(gotG)}G ・ 次は ${next.toUpperCase()}</div>`, 2600);
+    Sound.win(); Sound.jackpot(); petals(100); coinRain(120); screenFlash(); fireworks(6, 2400); setLamp(level === 4 ? 'rainbow' : 'sun'); retrigger(document.body, 'quake');
+    await overlay(`<div class="ov-burst"></div><div class="ov-result win">継続!!</div><div class="ov-chain">${count + 1}<small>連チャン!!</small></div><div class="ov-sub">ここまで +${fmt(gotG)}G ・ 次は ${next.toUpperCase()}</div><div class="ov-dream">${bounceText('夢は まだまだ 続く!!')}</div>`, 2600);
     message('継続！回してボーナス開始');
   } else {
     Sound.lose(); setMode(null); Sound.coin(15); coinRain(40);

@@ -355,7 +355,16 @@ body.reaching .reels-frame { position: relative; z-index: 4; }
 body.reaching .reels-frame.reach { animation: reach .09s infinite alternate; }
 .ov-burst { position: fixed; inset: -50%; z-index: -1; background: repeating-conic-gradient(#ffd84a55 0 8deg, transparent 8deg 20deg); animation: spin 3s linear infinite; }
 .overlay-inner { position: relative; }
-.ov-get { margin-top: 16px; font-family: var(--f-display); font-size: clamp(22px, 6vw, 40px); color: #fff; -webkit-text-stroke: 3px #c4163a; paint-order: stroke fill; animation: hot .3s infinite alternate; }
+.ov-burst.rainbow { background: repeating-conic-gradient(#ff4d6d88 0 10deg, #ffd84a88 10deg 20deg, #4dd8ff88 20deg 30deg, #7dff6a88 30deg 40deg); animation: spin 1.2s linear infinite; }
+/* 当たりの「確定!!」と夢のメッセージ：1文字ずつ跳ねて、金色に光る */
+.ov-kakutei { font-family: var(--f-display); font-size: clamp(80px, 26vw, 200px); line-height: 1; color: #fff; -webkit-text-stroke: 6px #c4163a; paint-order: stroke fill; text-shadow: 0 0 40px #ffd84a, 0 0 80px #ff4d6d; }
+.ov-kakutei span, .ov-dream span { display: inline-block; animation: hop .5s cubic-bezier(.2, 1.8, .4, 1) both, twinkle .6s .5s infinite alternate; }
+.ov-dream { margin-top: 18px; font-family: var(--f-display); font-size: clamp(28px, 8vw, 54px); white-space: nowrap; color: #ffe066;
+  -webkit-text-stroke: 4px #c4163a; paint-order: stroke fill; text-shadow: 0 0 18px #ffd84a, 0 0 36px #ff8a00; }
+.ov-dream.sub { margin-top: 4px; font-size: clamp(22px, 6vw, 38px); }
+@keyframes hop { from { transform: translateY(60px) scale(.2); opacity: 0; } }
+@keyframes twinkle { to { transform: translateY(-6px) scale(1.06); color: #fff; } }
+.spark { position: fixed; left: 0; top: 0; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; pointer-events: none; z-index: 1; }
 .ov-chain { font-family: var(--f-display); font-size: clamp(90px, 26vw, 190px); line-height: 1; color: #ffe066; -webkit-text-stroke: 6px #b3122e; paint-order: stroke fill; text-shadow: 0 0 40px #ffd84a; animation: pop .5s cubic-bezier(.2, 1.8, .4, 1); }
 .ov-chain small { font-size: .3em; }
 .ov-total-label { margin-top: 12px; font-family: var(--f-display); font-size: clamp(26px, 7vw, 44px); letter-spacing: .2em; color: #ffd84a; }

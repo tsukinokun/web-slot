@@ -5,7 +5,7 @@ export const SPEC = {
   rateMin: 10, rateMax: 33,       // 1枚の値段（G）。銀行のベット上限100G ÷ 3枚 = 33
   smalls: [                       // 通常時の小役（確率は 1/odds）
     { role: 'replay', odds: 7.3, pay: 3 },   // 実質再遊技（3枚払い出しとして精算）
-    { role: 'grape',  odds: 7.17, pay: 8 },
+    { role: 'grape',  odds: 6.58, pay: 8 },
     { role: 'cherry', odds: 36,  pay: 2 },
   ],
   big: { odds: 297, games: 21, payPerGame: 13 }, // 1G: 3枚入れて13枚（純増10枚）
