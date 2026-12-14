@@ -312,7 +312,7 @@ async function loadBalance() {
     if (before && u.balance > before) floatText(`+${fmt(u.balance - before)}G`, $('balance'), 'gain');
     rollNumber($('balance'), u.balance, { suffix: 'G', ms: 700 });
     $('debt').textContent = u.debt ? `借金 ${fmt(u.debt)}G` : '';
-  } catch (err) { $('balance').textContent = '---'; message(err.message); if (err.status === 401) showLogin(); }
+  } catch (err) { if (err.status === 401) return showLogin(err.message); $('balance').textContent = '---'; message(err.message); }
 }
 
 function updateButtons() {
@@ -330,7 +330,7 @@ async function lever() {
   $('payView').textContent = 0;
   let res;
   try { res = await api('/api/spin', { method: 'POST', body: JSON.stringify({ rate: rate() }) }); }
-  catch (err) { if (auto) setAuto(false); message(err.message); setPhase('idle'); if (err.status === 401) showLogin(); return; }
+  catch (err) { if (auto) setAuto(false); setPhase('idle'); if (err.status === 401) showLogin(err.message); else message(err.message); return; }
   current = res; stopped = [false, false, false];
   $('betView').textContent = res.bet;
   message(res.bonus ? `${res.bonus.type.toUpperCase()} ${res.bonus.game}/${res.bonus.total}G` : '・・・');
@@ -441,8 +441,10 @@ async function chainChallenge(res) {
 }
 
 // ================= ログイン =================
-function showGame(user) { $('loginPanel').hidden = true; $('gamePanel').hidden = false; $('welcome').textContent = `${user.name} さん`; buildBulbs(); reels.forEach(r => r.render()); }
-function showLogin() { if (auto) setAuto(false); Sound.bgmStop(); setMode(null); $('gamePanel').hidden = true; $('loginPanel').hidden = false; }
+// ログインし直したとき、前の画面に残った「ログインしてください」などを消してから見せる
+function showGame(user) { message('ボタンを押して回そう'); $('loginMessage').textContent = ''; $('loginPanel').hidden = true; $('gamePanel').hidden = false; $('welcome').textContent = `${user.name} さん`; buildBulbs(); reels.forEach(r => r.render()); }
+// ログインが切れた理由は、ゲーム画面ではなくログイン画面に出す
+function showLogin(reason = '') { $('loginMessage').textContent = reason; if (auto) setAuto(false); Sound.bgmStop(); setMode(null); $('gamePanel').hidden = true; $('loginPanel').hidden = false; }
 function restore(s) {
   state = s; lastCounts = null; showStats();
   if (s.lampOn) { setLamp('sun'); message('ボーナス確定中！回してボーナス開始'); }

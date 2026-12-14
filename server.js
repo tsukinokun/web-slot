@@ -112,7 +112,9 @@ app.post('/api/spin', requireLogin, async (req, res) => {
     let warning = null;
     try { await flushPayouts(st, playerToken); }
     catch { warning = '払い出しを銀行に送れませんでした。次の回転で自動的に送り直します'; }
-    res.json({ ...result, bet: SPEC.bet * rate, payout, warning, state: view(st) });
+    // 当たった回転の役名（big/reg）はブラウザに送らない。告知はランプで知らせる
+    const role = result.role === 'big' || result.role === 'reg' ? 'none' : result.role;
+    res.json({ ...result, role, bet: SPEC.bet * rate, payout, warning, state: view(st) });
   } catch (err) { handleError(res, err); }
   finally { busy.delete(userId); }
 });
