@@ -1,4 +1,4 @@
-// てぃだパラダイス：画面と演出（抽選はすべてサーバーが行う。ここは結果を見せるだけ）
+// ハワイアンパラダイス：画面と演出（抽選はすべてサーバーが行う。ここは結果を見せるだけ）
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // 高速モード：通常の回転の待ち時間をまとめて縮める（フリーズやボーナス演出はそのまま）
@@ -39,14 +39,14 @@ const Sound = (() => {
     const s = c.createBufferSource(), g = c.createGain(); s.buffer = buf; g.gain.value = vol;
     s.connect(g).connect(c.destination); s.start(c.currentTime + at);
   }
-  // 琉球音階（ド・ミ・ファ・ソ・シ）
-  const RYUKYU = [523, 659, 698, 784, 988, 1047, 1319, 1397, 1568];
+  // 明るいハワイ風の音階（ド・レ・ミ・ソ・ラ）
+  const ALOHA = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568];
   return {
     unlock: () => { try { ac(); } catch {} },
     lever: () => { noise(0.05, { vol: 0.2 }); tone(140, 0.08, { type: 'triangle', vol: 0.2 }); },
     stop: i => tone([392, 440, 494][i], 0.08, { type: 'triangle', vol: 0.25 }),
     lamp: () => { tone(700, 0.45, { type: 'sawtooth', vol: 0.07, to: 2400 }); [1568, 2093, 2637].forEach((f, i) => tone(f, 0.5, { type: 'sine', vol: 0.12, at: 0.35 + i * 0.07 })); },
-    rainbow: () => { for (let i = 0; i < 12; i++) tone(RYUKYU[i % RYUKYU.length] * 2, 0.25, { type: 'sine', vol: 0.1, at: i * 0.06 }); tone(500, 1.2, { type: 'sawtooth', vol: 0.06, to: 3000 }); },
+    rainbow: () => { for (let i = 0; i < 12; i++) tone(ALOHA[i % ALOHA.length] * 2, 0.25, { type: 'sine', vol: 0.1, at: i * 0.06 }); tone(500, 1.2, { type: 'sawtooth', vol: 0.06, to: 3000 }); },
     hint: () => { tone(2600, 0.12, { type: 'sine', vol: 0.15 }); tone(3200, 0.2, { type: 'sine', vol: 0.12, at: 0.1 }); },
     freeze: () => { tone(80, 2.2, { type: 'sawtooth', vol: 0.12, to: 40 }); },
     coin: n => { for (let i = 0; i < Math.min(n, 15); i++) tone(1800 + (i % 3) * 200, 0.05, { type: 'square', vol: 0.05, at: i * 0.045 }); },
@@ -68,8 +68,8 @@ const Sound = (() => {
       let step = 0;
       bgmTimer = setInterval(() => {
         const n = melody[step % melody.length];
-        tone(RYUKYU[n], 0.16, { type: 'square', vol: 0.035 });
-        if (step % 2 === 0) tone(RYUKYU[n] / 4, 0.18, { type: 'triangle', vol: 0.08 });
+        tone(ALOHA[n], 0.16, { type: 'square', vol: 0.035 });
+        if (step % 2 === 0) tone(ALOHA[n] / 4, 0.18, { type: 'triangle', vol: 0.08 });
         if (step % 4 === 0) noise(0.03, { vol: 0.06 });
         step++;
       }, type === 'big' ? 170 : 210);
@@ -425,7 +425,7 @@ async function chainChallenge(res) {
   await sleep(400);
   const labels = { 1: 'チャンス', 2: 'チャンスアップ！', 3: '激アツ!!', 4: '継続確定!!!' };
   for (const n of [3, 2, 1]) {
-    await overlay(`<div class="lv${level}"><div class="ov-title">てぃだ継続チャレンジ</div><div class="ov-sun"></div><div class="ov-title">${labels[level]}</div><div class="ov-count">${n}</div></div>`, 0);
+    await overlay(`<div class="lv${level}"><div class="ov-title">アロハ継続チャレンジ</div><div class="ov-sun"></div><div class="ov-title">${labels[level]}</div><div class="ov-count">${n}</div></div>`, 0);
     Sound.drumroll(0.9); await sleep(900);
   }
   if (continued) {

@@ -131,4 +131,4 @@ app.get('/api/shop', (req, res) => {
 });
 
 const port = Number(process.env.PORT || 3001);
-app.listen(port, '0.0.0.0', () => console.log(`てぃだパラダイス: http://localhost:${port}`));
+app.listen(port, '0.0.0.0', () => console.log(`ハワイアンパラダイス: http://localhost:${port}`));
