@@ -422,6 +422,10 @@ async function finish() {
     const dream = res.fanfare === 'big' ? ['夢は 無限大!!', 'めざせ 大連チャン!!'] : ['ここから 連チャンへ!!', '夢は まだまだ!!'];
     await overlay(`<div class="ov-burst"></div><div class="ov-fanfare ${res.fanfare}">${res.fanfare === 'big' ? 'BIG<br>BONUS!!' : 'REGULAR<br>BONUS!'}</div>`
       + `<div class="ov-dream">${bounceText(dream[0])}</div><div class="ov-dream sub">${bounceText(dream[1])}</div>`, 2600);
+    // 3段目：ルール。ボーナスの最後に継続すれば、もう1回ボーナスがもらえる
+    Sound.hint();
+    await overlay(`<div class="ov-burst"></div><div class="ov-rule"><div class="ov-rule-head">${bounceText('連チャンのチャンス!!')}</div>`
+      + `<p>ボーナスの最後に<br><b>アロハ継続チャレンジ</b></p><p class="ov-rule-big">継続すれば<br><b>もう1回ボーナス!!</b></p><p>何回でも続くよ!!</p></div>`, 2400);
     closeOverlay(); Sound.bgm(res.fanfare);
   }
   if (res.payout > 0) {

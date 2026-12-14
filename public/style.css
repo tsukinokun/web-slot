@@ -73,7 +73,7 @@ body[data-mode] .sunrays { opacity: .3; animation-duration: 6s; }
 .rope { position: absolute; top: -70px; width: 4px; height: 72px; background: repeating-linear-gradient(45deg, #e8d3a3 0 5px, #b89a63 5px 10px); }
 .rope.l { left: 30px; } .rope.r { right: 30px; }
 .sign-kicker { margin: 0 0 6px; font-family: var(--f-hand); font-size: 22px; color: #fff3cf; transform: rotate(-3deg); }
-.signboard .logo { font-size: 64px; }
+.signboard .logo { font-size: clamp(40px, 13vw, 64px); white-space: nowrap; }
 .sign-sub { margin: 10px 0 0; color: #ffe9b8; font-weight: 900; letter-spacing: .2em; font-size: 13px; }
 .ticket { position: relative; width: min(330px, 100%); margin-top: 26px; padding: 22px 22px 18px; display: grid; gap: 12px;
   background: #fff6dc; border-radius: 6px; transform: rotate(1.2deg);
@@ -364,6 +364,13 @@ body.reaching .reels-frame.reach { animation: reach .09s infinite alternate; }
 .ov-dream.sub { margin-top: 4px; font-size: clamp(22px, 6vw, 38px); }
 @keyframes hop { from { transform: translateY(60px) scale(.2); opacity: 0; } }
 @keyframes twinkle { to { transform: translateY(-6px) scale(1.06); color: #fff; } }
+.ov-rule { width: min(88vw, 420px); padding: 18px 16px 20px; border-radius: 22px; background: linear-gradient(#fff8dc, #ffe7a3); color: #5a2a00; border: 5px solid #c4163a;
+  box-shadow: 0 0 0 4px #ffd84a, 0 0 40px #ffd84a; animation: pop .5s cubic-bezier(.2, 1.8, .4, 1); font-weight: 900; font-size: clamp(16px, 4.6vw, 22px); line-height: 1.4; }
+.ov-rule p { margin: 10px 0 0; }
+.ov-rule b { color: #c4163a; }
+.ov-rule-head { font-family: var(--f-display); font-size: clamp(26px, 7.5vw, 40px); color: #ffe066; -webkit-text-stroke: 4px #c4163a; paint-order: stroke fill; white-space: nowrap; }
+.ov-rule-head span { display: inline-block; animation: hop .5s cubic-bezier(.2, 1.8, .4, 1) both, twinkle .6s .5s infinite alternate; }
+.ov-rule-big { font-size: 1.35em; animation: pulse .6s infinite; }
 .spark { position: fixed; left: 0; top: 0; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; pointer-events: none; z-index: 1; }
 .ov-chain { font-family: var(--f-display); font-size: clamp(90px, 26vw, 190px); line-height: 1; color: #ffe066; -webkit-text-stroke: 6px #b3122e; paint-order: stroke fill; text-shadow: 0 0 40px #ffd84a; animation: pop .5s cubic-bezier(.2, 1.8, .4, 1); }
 .ov-chain small { font-size: .3em; }
